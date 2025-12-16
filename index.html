@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>학습 코칭 달력</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#ffd6e8">
+</head>
+
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Nunito:wght@400;700&display=swap');
+
+<script>
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("service-worker.js")
+    .then(() => console.log("PWA 준비 완료"))
+    .catch(err => console.log(err));
+}
+</script>
+
+body {
+  margin:0;
+  font-family:'Nunito', Pretendard, sans-serif;
+  background:linear-gradient(135deg,#fff1f6,#f1f7ff);
+}
+
+.container { display:flex; height:100vh; }
+
+/* 사이드바 */
+.sidebar {
+  width:390px;
+  background:#ffffffee;
+  padding:16px;
+  box-shadow:4px 0 18px rgba(0,0,0,.08);
+  overflow-y:auto;
+  border-right:6px solid #ffd6e7;
+}
+
+.sidebar h2 {
+  margin-top:14px;
+  font-size:18px;
+}
+.sidebar h2::before { content:"🐾 "; }
+
+.sidebar label { font-size:13px; color:#555; }
+
+.sidebar input,
+.sidebar select,
+.sidebar button {
+  width:100%;
+  margin-bottom:8px;
+  padding:10px;
+  border-radius:14px;
+  border:1px solid #ddd;
+  background:#fff;
+}
+
+.sidebar button.main {
+  background:linear-gradient(135deg,#ffb6d5,#cdb4ff);
+  color:#fff;
+  border:none;
+  cursor:pointer;
+  font-weight:bold;
+}
+
+.small-btn {
+  padding:6px 10px;
+  font-size:12px;
+  border-radius:12px;
+  background:#fff0f6;
+  border:1px dashed #ffb6d5;
+  cursor:pointer;
+}
+
+.day-setting {
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  background:#fff5fa;
+  padding:8px 10px;
+  border-radius:14px;
+  margin-bottom:8px;
+}
+
+.exclude-panel {
+  display:none;
+  background:#fff;
+  padding:8px;
+  border-radius:14px;
+  margin-bottom:8px;
+  border:1px dashed #ddd;
+}
+
+.exclude-panel label { font-size:12px; margin-right:6px; }
+
+/* 달력 영역 */
+.calendar-area { flex:1; padding:20px; }
+
+.calendar-header {
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+}
+
+.calendar-header button {
+  width:40px;
+  height:40px;
+  border-radius:50%;
+  border:2px solid #ffd6e7;
+  background:#fff;
+  cursor:pointer;
+}
+
+#monthTitle { font-size:22px; color:#555; }
+
+/* 달력 */
+.calendar {
+  display:grid;
+  grid-template-columns:repeat(7,1fr);
+  margin-top:12px;
+}
+
+.day {
+  background:#fff;
+  min-height:180px;
+  border-radius:20px;
+  margin:6px;
+  padding:6px;
+  font-size:12px;
+  box-shadow:0 6px 12px rgba(0,0,0,.08);
+  position:relative;
+}
+
+.day::after {
+  content:"🐱";
+  position:absolute;
+  top:6px;
+  right:8px;
+  font-size:14px;
+  opacity:.25;
+}
+
+.day-title { font-weight:bold; font-size:14px; }
+
+.item {
+  margin-top:4px;
+  padding:6px;
+  border-radius:12px;
+}
+
+.study { background:#e8f3ff; }
+.review { background:#fff3da; }
+.task { background:#ffe3e3; }
+
+.delete {
+  float:right;
+  color:#ff6b6b;
+  cursor:pointer;
+}
+
+.feedback {
+  font-size:10px;
+  border-top:1px dashed #ddd;
+  margin-top:6px;
+  padding-top:4px;
+  color:#777;
+}
+
+.reset-btn {
+  background:#ff9aa2;
+  color:#fff;
+  border:none;
+  border-radius:14px;
+  padding:10px;
+  cursor:pointer;
+}
+
+.confirm-box {
+  display:none;
+  background:#fff0f3;
+  padding:10px;
+  border-radius:14px;
+  font-size:13px;
+}
+</style>
+</head>
+
+<body>
+<div class="container">
+<div class="sidebar">
+
+<h2>📅 기간 설정</h2>
+<label>시험 준비 시작일</label>
+<input type="date" id="startDate">
+<label>시험 시작일</label>
+<input type="date" id="examDate">
+
+<h2>📘 학습 추가</h2>
+<input type="text" id="subject" placeholder="과목 (예: 국어)">
+<select id="type">
+  <option value="교재">교재 / 문제집</option>
+  <option value="모의고사">모의고사</option>
+</select>
+<input type="text" id="round" placeholder="모의고사 회차 (예: 1~2)">
+<input type="text" id="pages" placeholder="페이지 (예: 1~120)">
+
+<div class="day-setting">
+  <span>요일</span>
+  <button class="small-btn" onclick="toggleExclude()">제외할 요일 설정</button>
+</div>
+
+<div class="exclude-panel" id="excludePanel">
+<label><input type="checkbox" value="1">월</label>
+<label><input type="checkbox" value="2">화</label>
+<label><input type="checkbox" value="3">수</label>
+<label><input type="checkbox" value="4">목</label>
+<label><input type="checkbox" value="5">금</label>
+<label><input type="checkbox" value="6">토</label>
+<label><input type="checkbox" value="0">일</label>
+</div>
+
+<button class="main" onclick="addStudy()">학습 추가</button>
+
+<h2>📝 수행평가</h2>
+<input type="date" id="taskDate">
+<input type="text" id="taskContent">
+<button class="main" onclick="addTask()">수행평가 추가</button>
+
+<hr>
+
+<button class="reset-btn" onclick="showReset()">⚠️ 초기화</button>
+<div class="confirm-box" id="confirmBox">
+모든 학습 계획이 삭제됩니다.<br>정말 초기화할까요?
+<button onclick="resetAll()">확인</button>
+<button onclick="hideReset()">취소</button>
+</div>
+
+</div>
+
+<div class="calendar-area">
+<div class="calendar-header">
+<button onclick="prevMonth()">◀</button>
+<h2 id="monthTitle"></h2>
+<button onclick="nextMonth()">▶</button>
+</div>
+<div class="calendar" id="calendar"></div>
+</div>
+</div>
+
+<script>
+let current=new Date();
+let data={};
+
+const mockQ={국어:45,영어:45,수학:30,사회:25,과학:25,한국사:20};
+
+function toggleExclude(){
+  excludePanel.style.display =
+    excludePanel.style.display==='block'?'none':'block';
+}
+
+function getExcludedDays(){
+  return [...excludePanel.querySelectorAll('input:checked')]
+    .map(i=>Number(i.value));
+}
+
+function getStudyDates(start,end){
+  let excluded=getExcludedDays();
+  let arr=[];
+  for(let d=new Date(start); d<=end; d.setDate(d.getDate()+1)){
+    if(!excluded.includes(d.getDay())) arr.push(new Date(d));
+  }
+  return arr;
+}
+
+function addStudy(){
+  if(!startDate.value||!examDate.value) return alert('기간 입력 필요');
+  const start=new Date(startDate.value);
+  const exam=new Date(examDate.value);
+  const studyEnd=new Date(exam); studyEnd.setDate(studyEnd.getDate()-14);
+  const dates=getStudyDates(start,studyEnd);
+  if(dates.length===0) return alert('학습 가능한 날짜가 없습니다');
+
+  const subj=subject.value;
+  if(type.value==='교재'){
+    let [a,b]=pages.value.split('~').map(Number);
+    let total=b-a+1, per=Math.floor(total/dates.length), rem=total%dates.length, cur=a;
+    dates.forEach(d=>{
+      let cnt=per+(rem>0?1:0); rem--;
+      let end=Math.min(cur+cnt-1,b);
+      let key=`${d.getFullYear()}-${d.getMonth()+1}-${d.getDate()}`;
+      if(!data[key]) data[key]=[];
+      data[key].push({kind:'study',text:`[${subj}] ${cur}~${end}페이지`,done:false});
+      let rv=new Date(d); rv.setDate(rv.getDate()+7);
+      let rk=`${rv.getFullYear()}-${rv.getMonth()+1}-${rv.getDate()}`;
+      if(!data[rk]) data[rk]=[];
+      data[rk].push({kind:'review',text:`[복습] ${subj} ${cur}~${end}페이지`,done:false});
+      cur=end+1;
+    });
+    addTotalReview(exam,subj,total,'페이지');
+  }
+
+  if(type.value==='모의고사'){
+    let [r1,r2]=round.value.split('~').map(Number);
+    let total=mockQ[subj]||40;
+    let perDay=15, idx=0;
+    for(let r=r1;r<=r2;r++){
+      let q=1;
+      while(q<=total && idx<dates.length){
+        let d=dates[idx++];
+        let end=Math.min(q+perDay-1,total);
+        let key=`${d.getFullYear()}-${d.getMonth()+1}-${d.getDate()}`;
+        if(!data[key]) data[key]=[];
+        data[key].push({kind:'study',text:`[${subj}] ${r}회 ${q}~${end}번`,done:false});
+        let rv=new Date(d); rv.setDate(rv.getDate()+7);
+        let rk=`${rv.getFullYear()}-${rv.getMonth()+1}-${rv.getDate()}`;
+        if(!data[rk]) data[rk]=[];
+        data[rk].push({kind:'review',text:`[복습] ${subj} ${r}회 ${q}~${end}번`,done:false});
+        q=end+1;
+      }
+    }
+    addTotalReview(exam,subj,total,'번');
+  }
+  renderCalendar();
+}
+
+function addTotalReview(exam,subj,total,unit){
+  let start=new Date(exam); start.setDate(start.getDate()-14);
+  let per=Math.ceil(total/14), cur=1;
+  for(let i=0;i<14;i++){
+    let d=new Date(start); d.setDate(start.getDate()+i);
+    let key=`${d.getFullYear()}-${d.getMonth()+1}-${d.getDate()}`;
+    if(!data[key]) data[key]=[];
+    let end=Math.min(cur+per-1,total);
+    data[key].push({kind:'review',text:`[전체 복습] ${subj} ${cur}~${end}${unit}`,done:false});
+    cur=end+1;
+    if(cur>total) break;
+  }
+}
+
+function addTask(){
+  let d=new Date(taskDate.value);
+  let key=`${d.getFullYear()}-${d.getMonth()+1}-${d.getDate()}`;
+  if(!data[key]) data[key]=[];
+  data[key].push({kind:'task',text:taskContent.value,done:false});
+  renderCalendar();
+}
+
+function showReset(){ confirmBox.style.display='block'; }
+function hideReset(){ confirmBox.style.display='none'; }
+function resetAll(){ data={}; hideReset(); renderCalendar(); }
+
+function renderCalendar(){
+  calendar.innerHTML='';
+  monthTitle.innerText=`${current.getFullYear()}년 ${current.getMonth()+1}월`;
+  let first=new Date(current.getFullYear(),current.getMonth(),1).getDay();
+  let last=new Date(current.getFullYear(),current.getMonth()+1,0).getDate();
+  for(let i=0;i<first;i++) calendar.innerHTML+='<div></div>';
+  for(let d=1;d<=last;d++){
+    let key=`${current.getFullYear()}-${current.getMonth()+1}-${d}`;
+    let div=document.createElement('div');
+    div.className='day';
+    div.innerHTML=`<div class="day-title">${d}</div>`;
+    if(data[key]){
+      let done=data[key].filter(i=>i.done).length;
+      data[key].forEach((i,idx)=>{
+        div.innerHTML+=`
+        <div class="item ${i.kind}">
+        <input type="checkbox" ${i.done?'checked':''}
+        onchange="toggleDone('${key}',${idx})">
+        ${i.text}
+        <span class="delete" onclick="removeItem('${key}',${idx})">×</span>
+        </div>`;
+      });
+      div.innerHTML+=`<div class="feedback">완료 ${done} / 미완료 ${data[key].length-done}</div>`;
+    }
+    calendar.appendChild(div);
+  }
+}
+
+function toggleDone(d,i){ data[d][i].done=!data[d][i].done; renderCalendar(); }
+function removeItem(d,i){ data[d].splice(i,1); renderCalendar(); }
+function prevMonth(){ current.setMonth(current.getMonth()-1); renderCalendar(); }
+function nextMonth(){ current.setMonth(current.getMonth()+1); renderCalendar(); }
+
+renderCalendar();
+</script>
+</body>
+</html>
